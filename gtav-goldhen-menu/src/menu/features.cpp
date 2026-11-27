@@ -1,6 +1,5 @@
 #include "menu/features.hpp"
 
-#include <cmath>
 #include <cstdio>
 
 #include "menu/menu_ui.hpp"
@@ -313,10 +312,16 @@ void ApplyPerFrameVehicleMods(Natives::Ped ped) {
     }
 
     if (g_settings.rainbow_paint) {
-        ++g_rainbow_tick;
-        const int r = static_cast<int>((std::sin(g_rainbow_tick * 0.08f) * 0.5f + 0.5f) * 255.0f);
-        const int g = static_cast<int>((std::sin(g_rainbow_tick * 0.08f + 2.09f) * 0.5f + 0.5f) * 255.0f);
-        const int b = static_cast<int>((std::sin(g_rainbow_tick * 0.08f + 4.18f) * 0.5f + 0.5f) * 255.0f);
+        g_rainbow_tick = (g_rainbow_tick + 3) % 765;
+        auto wave = [](int phase) -> int {
+            const int x = phase % 765;
+            if (x < 255) return x;
+            if (x < 510) return 510 - x;
+            return 0;
+        };
+        const int r = wave(g_rainbow_tick);
+        const int g = wave(g_rainbow_tick + 255);
+        const int b = wave(g_rainbow_tick + 510);
         VEHICLE::SET_VEHICLE_CUSTOM_PRIMARY_COLOUR(veh, r, g, b);
         VEHICLE::SET_VEHICLE_CUSTOM_SECONDARY_COLOUR(veh, r, g, b);
     }

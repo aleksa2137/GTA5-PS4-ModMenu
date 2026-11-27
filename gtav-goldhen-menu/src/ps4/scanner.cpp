@@ -1,6 +1,5 @@
 #include "ps4/scanner.hpp"
 
-#include <cctype>
 #include <cstring>
 
 namespace PS4 {
