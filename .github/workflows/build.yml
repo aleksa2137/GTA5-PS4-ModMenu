@@ -1,4 +1,18 @@
-name: Build PS4 GoldHEN PRX
+      - name: Build gtav_menu.prx
+        run: |
+          MAKEFILE_PATH=$(find . -maxdepth 3 -name Makefile -not -path './external/*' | head -n 1)
+          if [ -z "$MAKEFILE_PATH" ]; then
+            echo "ERROR: Makefile not found in repository. Files present:"
+            find . -maxdepth 3 -not -path './.git/*' -not -path './external/*'
+            exit 1
+          fi
+          PROJ_DIR=$(dirname "$MAKEFILE_PATH")
+          PATCH="${{ github.event.inputs.gtav_patch || 'GTAV_PATCH_148' }}"
+          GOLDHEN_SDK="$PWD/external/GoldHEN_Plugins_SDK" make -C "$PROJ_DIR" GTAV_PATCH="$PATCH"
+          mkdir -p build
+          if [ "$PROJ_DIR" != "." ] && [ -f "$PROJ_DIR/build/gtav_menu.prx" ]; then
+            cp "$PROJ_DIR/build/gtav_menu.prx" build/gtav_menu.prx
+          fi
 
 on:
   push:
