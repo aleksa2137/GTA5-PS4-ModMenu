@@ -6,36 +6,17 @@
 
 #include <Common.h>
 #include <GoldHEN.h>
-#include <orbis/Sysmodule.h>
 #include <orbis/libkernel.h>
-
-extern "C" {
-struct OrbisNotificationRequest {
-    int32_t type;
-    int32_t reqId;
-    int32_t priority;
-    int32_t msgId;
-    int32_t targetId;
-    int32_t userId;
-    int32_t unk1;
-    int32_t unk2;
-    int32_t unk3;
-    int32_t unk4;
-    char message[1024];
-};
-int sceKernelSendNotificationRequest(int32_t device, const OrbisNotificationRequest* req, size_t size, int32_t blocking);
-}
 
 namespace PS4 {
 
 void Notify(const char* fmt, ...) {
     OrbisNotificationRequest req{};
-    req.type = 0;
-    req.reqId = 0;
-    req.priority = 0;
-    req.msgId = 0;
+    req.type = OrbisNotificationRequestType::NotificationRequest;
+    req.unk3 = 0;
+    req.useIconImageUri = 1;
     req.targetId = -1;
-    req.userId = -1;
+    std::snprintf(req.iconUri, sizeof(req.iconUri), "cxml://psnotification/tex_icon_system");
 
     va_list args;
     va_start(args, fmt);
@@ -55,12 +36,11 @@ ModuleRegion GetMainModuleInfo() {
 
     OrbisKernelModuleInfo minfo{};
     minfo.size = sizeof(minfo);
-    // Module handle 0 refers to the main executable (eboot.bin) on Orbis OS.
-    if (sceKernelGetModuleInfo(0, &minfo) == 0 && minfo.numSegments > 0) {
-        region.text_base = reinterpret_cast<uintptr_t>(minfo.segmentInfo[0].address);
+    if (sceKernelGetModuleInfo(0, &minfo) == 0 && minfo.segmentCount > 0) {
+        region.text_base = reinterpret_cast<uintptr_t>(minfo.segmentInfo[0].addr);
         region.text_size = static_cast<size_t>(minfo.segmentInfo[0].size);
-        if (minfo.numSegments > 1) {
-            region.data_base = reinterpret_cast<uintptr_t>(minfo.segmentInfo[1].address);
+        if (minfo.segmentCount > 1) {
+            region.data_base = reinterpret_cast<uintptr_t>(minfo.segmentInfo[1].addr);
             region.data_size = static_cast<size_t>(minfo.segmentInfo[1].size);
         }
         region.valid = (region.text_base != 0 && region.text_size > 0);

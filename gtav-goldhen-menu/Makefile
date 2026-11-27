@@ -58,12 +58,12 @@ LDFLAGS := \
 	--eh-frame-hdr \
 	-L$(TOOLCHAIN)/lib \
 	-L$(GOLDHEN_SDK)/build \
+	-L$(GOLDHEN_SDK) \
 	$(TOOLCHAIN)/lib/crtlib.o \
 	-lGoldHEN_Hook \
 	-lkernel \
 	-lc \
-	-lc++ \
-	-lSceSysUtil
+	-lc++
 
 .PHONY: all clean check-env
 

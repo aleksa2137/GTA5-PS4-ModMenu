@@ -1,4 +1,3 @@
-#include <atomic>
 #include <cstdint>
 #include <cstring>
 
@@ -13,18 +12,21 @@
 #include "ps4/notify.hpp"
 #include "ps4/scanner.hpp"
 
-// GoldHEN plugin metadata symbols
-attr_public const char* g_pluginName    = Config::kPluginName;
-attr_public const char* g_pluginDesc    = "Offline Story Mode GTA V Mod Menu for GoldHEN";
-attr_public const char* g_pluginAuth    = Config::kPluginAuthor;
-attr_public uint32_t    g_pluginVersion = Config::kPluginVerHex;
+extern "C" {
+__attribute__((visibility("default"))) const char* g_pluginName    = Config::kPluginName;
+__attribute__((visibility("default"))) const char* g_pluginDesc    = "Offline Story Mode GTA V Mod Menu for GoldHEN";
+__attribute__((visibility("default"))) const char* g_pluginAuth    = Config::kPluginAuthor;
+__attribute__((visibility("default"))) uint32_t    g_pluginVersion = Config::kPluginVerHex;
+
+uint64_t sceKernelGetProcessTime(void);
+}
 
 namespace {
 
-std::atomic<bool>      g_running{false};
-std::atomic<bool>      g_unhook_requested{false};
+volatile bool          g_running          = false;
+volatile bool          g_unhook_requested = false;
 Natives::NativeHandler g_orig_tick_native = nullptr;
-OrbisPthread           g_init_thread      = nullptr;
+OrbisPthread           g_init_thread      = 0;
 
 bool IsTargetGtaTitle(const char* title_id) {
     return std::strncmp(title_id, Config::kTargetTitleEu, 9) == 0 ||
@@ -49,20 +51,17 @@ uintptr_t ResolveNativeTableAddress(const PS4::ModuleRegion& mod) {
 }
 
 void GameTickHook(Natives::scrNativeCallContext* ctx) {
-    // Execute the original native first so its return value (e.g., IS_PLAYER_ONLINE = false)
-    // remains intact in ctx->m_pReturn.
     if (g_orig_tick_native) {
         g_orig_tick_native(ctx);
     }
 
-    if (g_unhook_requested.load()) {
+    if (__atomic_load_n(&g_unhook_requested, __ATOMIC_ACQUIRE)) {
         Natives::Invoker::RestoreNative(Config::kActiveProfile.tick_hook_native_hash, g_orig_tick_native);
         g_orig_tick_native = nullptr;
         PS4::Notify("%s disabled.", Config::kPluginName);
         return;
     }
 
-    // Run once per frame (guard against multiple script threads calling the hooked native).
     static uint32_t s_last_tick = 0;
     const uint32_t now_tick = static_cast<uint32_t>(sceKernelGetProcessTime() / 16000ULL);
     if (now_tick != s_last_tick) {
@@ -74,7 +73,7 @@ void GameTickHook(Natives::scrNativeCallContext* ctx) {
 
 void* InitWorker(void*) {
     PS4::SleepMs(Config::kInitDelayMs);
-    if (!g_running.load()) return nullptr;
+    if (!__atomic_load_n(&g_running, __ATOMIC_ACQUIRE)) return nullptr;
 
     const PS4::ModuleRegion mod = PS4::GetMainModuleInfo();
     if (!mod.valid || !IsTargetGtaTitle(mod.title_id)) {
@@ -108,15 +107,15 @@ void* InitWorker(void*) {
 } // namespace
 
 void RequestMenuUnhook() {
-    g_unhook_requested.store(true);
+    __atomic_store_n(&g_unhook_requested, true, __ATOMIC_RELEASE);
 }
 
 extern "C" int module_start(size_t argc, const void* args) {
     (void)argc;
     (void)args;
 
-    g_running.store(true);
-    g_unhook_requested.store(false);
+    __atomic_store_n(&g_running, true, __ATOMIC_RELEASE);
+    __atomic_store_n(&g_unhook_requested, false, __ATOMIC_RELEASE);
 
     if (scePthreadCreate(&g_init_thread, nullptr, InitWorker, nullptr, "gtav_menu_init") != 0) {
         PS4::Notify("%s: Failed to create init thread.", Config::kPluginName);
@@ -129,7 +128,7 @@ extern "C" int module_stop(size_t argc, const void* args) {
     (void)argc;
     (void)args;
 
-    g_running.store(false);
+    __atomic_store_n(&g_running, false, __ATOMIC_RELEASE);
     if (g_orig_tick_native) {
         Natives::Invoker::RestoreNative(Config::kActiveProfile.tick_hook_native_hash, g_orig_tick_native);
         g_orig_tick_native = nullptr;
