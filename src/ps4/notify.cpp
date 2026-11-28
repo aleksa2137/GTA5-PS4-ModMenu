@@ -37,10 +37,10 @@ ModuleRegion GetMainModuleInfo() {
     OrbisKernelModuleInfo minfo{};
     minfo.size = sizeof(minfo);
     if (sceKernelGetModuleInfo(0, &minfo) == 0 && minfo.segmentCount > 0) {
-        region.text_base = reinterpret_cast<uintptr_t>(minfo.segmentInfo[0].addr);
+        region.text_base = reinterpret_cast<uintptr_t>(minfo.segmentInfo[0].address);
         region.text_size = static_cast<size_t>(minfo.segmentInfo[0].size);
         if (minfo.segmentCount > 1) {
-            region.data_base = reinterpret_cast<uintptr_t>(minfo.segmentInfo[1].addr);
+            region.data_base = reinterpret_cast<uintptr_t>(minfo.segmentInfo[1].address);
             region.data_size = static_cast<size_t>(minfo.segmentInfo[1].size);
         }
         region.valid = (region.text_base != 0 && region.text_size > 0);

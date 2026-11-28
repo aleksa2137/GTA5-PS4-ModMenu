@@ -28,8 +28,8 @@ OUT_PRX   := $(BUILD_DIR)/$(TARGET)
 OUT_ELF   := $(BUILD_DIR)/$(TARGET_NAME).elf
 OUT_OELF  := $(BUILD_DIR)/$(TARGET_NAME).oelf
 
-# Patch selection: GTAV_PATCH_146, GTAV_PATCH_148, or GTAV_PATCH_CUSTOM
-GTAV_PATCH ?= GTAV_PATCH_148
+# Patch selection: GTAV_PATCH_155, GTAV_PATCH_148, GTAV_PATCH_146, or GTAV_PATCH_CUSTOM
+GTAV_PATCH ?= GTAV_PATCH_155
 
 SRCS := $(wildcard src/*.cpp src/*/*.cpp)
 OBJS := $(patsubst src/%.cpp,$(OBJ_DIR)/%.o,$(SRCS))
@@ -55,15 +55,14 @@ LDFLAGS := \
 	-m elf_x86_64 \
 	-pie \
 	--script $(TOOLCHAIN)/link.x \
+	-e _init \
 	--eh-frame-hdr \
 	-L$(TOOLCHAIN)/lib \
-	-L$(GOLDHEN_SDK)/build \
 	-L$(GOLDHEN_SDK) \
-	$(TOOLCHAIN)/lib/crtlib.o \
+	-lSceLibcInternal \
 	-lGoldHEN_Hook \
 	-lkernel \
-	-lc \
-	-lc++
+	-lSceSysmodule
 
 .PHONY: all clean check-env
 
@@ -79,7 +78,7 @@ $(OBJ_DIR)/%.o: src/%.cpp
 
 $(OUT_ELF): $(OBJS)
 	@mkdir -p $(dir $@)
-	$(LD) $(OBJS) -o $@ $(LDFLAGS)
+	$(LD) $(GOLDHEN_SDK)/build/crtprx.o $(OBJS) -o $@ $(LDFLAGS)
 
 $(OUT_PRX): $(OUT_ELF)
 	$(CREATE_FSELF) -in=$(OUT_ELF) -out=$(OUT_OELF) --lib=$(OUT_PRX) --paid 0x3800000000000011

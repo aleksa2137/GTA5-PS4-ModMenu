@@ -47,7 +47,16 @@ struct PatchProfile {
     uint64_t    tick_hook_native_hash;
 };
 
-#if defined(GTAV_PATCH_146)
+#if defined(GTAV_PATCH_155)
+inline constexpr PatchProfile kActiveProfile{
+    "1.55",
+    nullptr, // Optional: supply AOB pattern for 1.55 NativeRegistrationTable
+    3,
+    7,
+    0x00000000, // Set verified 1.55 eboot.bin offset for NativeRegistrationTable
+    0xF25D331DC2627BBCULL // IS_PLAYER_ONLINE (verify/crossmap for 1.55)
+};
+#elif defined(GTAV_PATCH_146)
 inline constexpr PatchProfile kActiveProfile{
     "1.46",
     nullptr, // Optional: supply AOB pattern for 1.46 NativeRegistrationTable

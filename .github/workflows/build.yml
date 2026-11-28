@@ -8,11 +8,12 @@ on:
       gtav_patch:
         description: "Target GTA V Patch Profile"
         required: true
-        default: "GTAV_PATCH_148"
+        default: "GTAV_PATCH_155"
         type: choice
         options:
-          - GTAV_PATCH_146
+          - GTAV_PATCH_155
           - GTAV_PATCH_148
+          - GTAV_PATCH_146
           - GTAV_PATCH_CUSTOM
 
 jobs:
@@ -53,7 +54,7 @@ jobs:
             exit 1
           fi
           PROJ_DIR=$(dirname "$MAKEFILE_PATH")
-          PATCH="${{ github.event.inputs.gtav_patch || 'GTAV_PATCH_148' }}"
+          PATCH="${{ github.event.inputs.gtav_patch || 'GTAV_PATCH_155' }}"
           GOLDHEN_SDK="$PWD/external/GoldHEN_Plugins_SDK" make -C "$PROJ_DIR" GTAV_PATCH="$PATCH"
           mkdir -p build
           if [ "$PROJ_DIR" != "." ] && [ -f "$PROJ_DIR/build/gtav_menu.prx" ]; then
