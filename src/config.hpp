@@ -50,11 +50,12 @@ struct PatchProfile {
 #if defined(GTAV_PATCH_155)
 inline constexpr PatchProfile kActiveProfile{
     "1.55",
-    nullptr, // Optional: supply AOB pattern for 1.55 NativeRegistrationTable
-    3,
-    7,
-    0x00000000, // Set verified 1.55 eboot.bin offset for NativeRegistrationTable
-    0xF25D331DC2627BBCULL // IS_PLAYER_ONLINE (verify/crossmap for 1.55)
+    // Unique match in CUSA00411 01.55 eboot.bin at 0x01AB1E60 -> lea r14, [0x03244A28]
+    "55 48 89 E5 41 56 53 4C 8D 35 ? ? ? ? 49 8B 9E 30 05 00 00",
+    10,
+    14,
+    0x03244A28, // Exact 01.55 NativeRegistrationTable offset fallback
+    0xF25D331DC2627BBCULL // IS_PLAYER_ONLINE (0x0098F490 in 01.55)
 };
 #elif defined(GTAV_PATCH_146)
 inline constexpr PatchProfile kActiveProfile{

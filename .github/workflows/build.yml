@@ -76,10 +76,18 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           TAG="${GITHUB_REF_NAME}"
+          cat <<'EOF' > /tmp/release_notes.md
+          PS4 GoldHEN Story Mode mod menu (`.prx`) for **GTA V `CUSA00411` v01.55** (GoldHEN Plugin Loader, targeting firmware `13.02`).
+
+          ### Install
+          1. Enable **Plugin Loader** in GoldHEN Settings.
+          2. Copy `gtav_menu.prx` to `/data/GoldHEN/plugins/gtav_menu.prx`.
+          3. Add under `[CUSA00411]` in `/data/GoldHEN/plugins.ini` (or rename `plugins.ini.example` to `plugins.ini`).
+          4. Launch GTA V Story Mode and press **L1 + D-Pad Right** to open.
+          EOF
           gh release delete "$TAG" -y 2>/dev/null || true
           gh release create "$TAG" \
             build/gtav_menu.prx \
             plugins.ini.example \
-            --title "GTA V GoldHEN Menu $TAG (Pre-Release)" \
-            --prerelease \
-            --notes "Pre-release PS4 GoldHEN plugin build targeting \`CUSA00411\` / \`CUSA00419\` (\`GTAV_PATCH_155\` profile). **Important:** \`NativeRegistrationTable\` offsets and patch-specific native hashes in \`src/config.hpp\` are currently unset (\`0x00000000\`) as a crash guard, so this preview build verifies GoldHEN injection and shows a setup notification until \`1.55\` (or \`1.48\`/\`1.46\`) offsets from a decrypted \`eboot.bin\` are added."
+            --title "GTA V GoldHEN Menu $TAG (CUSA00411 v1.55)" \
+            --notes-file /tmp/release_notes.md

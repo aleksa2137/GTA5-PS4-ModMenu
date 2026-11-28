@@ -38,7 +38,7 @@ inline void RESET_PED_VISIBLE_DAMAGE(Natives::Ped ped) { Natives::Invoker::Invok
 inline void SET_PED_CAN_RAGDOLL(Natives::Ped ped, bool toggle) { Natives::Invoker::Invoke<void>(0xB128377056A54E2AULL, ped, toggle); }
 inline void SET_PED_CONFIG_FLAG(Natives::Ped ped, int flagId, bool value) { Natives::Invoker::Invoke<void>(0x1913FE4CBF41C463ULL, ped, flagId, value); }
 inline bool IS_PED_SHOOTING(Natives::Ped ped) { return Natives::Invoker::Invoke<bool>(0x34616828CD07F1A1ULL, ped); }
-inline bool GET_PED_LAST_WEAPON_IMPACT_COORD(Natives::Ped ped, Natives::PaddedVector3* out) { return Natives::Invoker::Invoke<bool>(0x6C4D0409BA1A2BC2ULL, ped, out); }
+inline bool GET_PED_LAST_WEAPON_IMPACT_COORD(Natives::Ped ped, Natives::Vector3Out* out) { return Natives::Invoker::Invoke<bool>(0x6C4D0409BA1A2BC2ULL, ped, out); }
 inline Natives::Vector3 GET_PED_BONE_COORDS(Natives::Ped ped, int boneId, float ox, float oy, float oz) {
     return Natives::Invoker::Invoke<Natives::PaddedVector3>(0x17C07FC640E86B4EULL, ped, boneId, ox, oy, oz).ToVec3();
 }
@@ -84,9 +84,10 @@ inline void SET_VEHICLE_MOD_KIT(Natives::Vehicle veh, int modKit) { Natives::Inv
 inline int GET_NUM_VEHICLE_MODS(Natives::Vehicle veh, int modType) { return Natives::Invoker::Invoke<int>(0xE38E9162A2500646ULL, veh, modType); }
 inline void SET_VEHICLE_MOD(Natives::Vehicle veh, int modType, int modIndex, bool customTires) { Natives::Invoker::Invoke<void>(0x6AF0636DDEDCB6DDULL, veh, modType, modIndex, customTires); }
 inline void TOGGLE_VEHICLE_MOD(Natives::Vehicle veh, int modType, bool toggle) { Natives::Invoker::Invoke<void>(0x2A1F4F37F95BAD08ULL, veh, modType, toggle); }
-inline void SET_VEHICLE_TYRES_CAN_BURST(Natives::Vehicle veh, bool toggle) { Natives::Invoker::Invoke<void>(0xEB9DC3C7D85F5356ULL, veh, toggle); }
+inline void SET_VEHICLE_TYRES_CAN_BURST(Natives::Vehicle veh, bool toggle) { Natives::Invoker::Invoke<void>(0xEB9DC3C7D8596C46ULL, veh, toggle); }
 inline void SET_VEHICLE_ENGINE_ON(Natives::Vehicle veh, bool value, bool instantly, bool noAutoTurnOn) { Natives::Invoker::Invoke<void>(0x2497C4717C8B881EULL, veh, value, instantly, noAutoTurnOn); }
-inline void SET_VEHICLE_GRAVITY(Natives::Vehicle veh, bool toggle) { Natives::Invoker::Invoke<void>(0x1A963E583D1F90D1ULL, veh, toggle); }
+inline void SET_VEHICLE_GRAVITY(Natives::Vehicle veh, bool toggle) { Natives::Invoker::Invoke<void>(0x89F149B6131E57DAULL, veh, toggle); }
+inline void DELETE_VEHICLE(Natives::Vehicle* veh) { Natives::Invoker::Invoke<void>(0xEA386986E786A54FULL, veh); }
 } // namespace VEHICLE
 
 namespace WEAPON {
@@ -107,6 +108,7 @@ inline Natives::Hash GET_SELECTED_PED_WEAPON(Natives::Ped ped) {
 namespace STREAMING {
 inline bool IS_MODEL_IN_CDIMAGE(Natives::Hash model) { return Natives::Invoker::Invoke<bool>(0x35B9E0803292B641ULL, model); }
 inline bool IS_MODEL_VALID(Natives::Hash model) { return Natives::Invoker::Invoke<bool>(0xC0296A2EDF545E92ULL, model); }
+inline bool IS_MODEL_A_VEHICLE(Natives::Hash model) { return Natives::Invoker::Invoke<bool>(0x19AAC8F07BFEC53EULL, model); }
 inline void REQUEST_MODEL(Natives::Hash model) { Natives::Invoker::Invoke<void>(0x963D27A58DF860ACULL, model); }
 inline bool HAS_MODEL_LOADED(Natives::Hash model) { return Natives::Invoker::Invoke<bool>(0x98A4EB5D89A0C952ULL, model); }
 inline void SET_MODEL_AS_NO_LONGER_NEEDED(Natives::Hash model) { Natives::Invoker::Invoke<void>(0xE532F5D78798DAABULL, model); }
@@ -143,10 +145,19 @@ namespace PAD {
 inline bool IS_DISABLED_CONTROL_PRESSED(int padIndex, int control) { return Natives::Invoker::Invoke<bool>(0xE2587F8CBBD87B1DULL, padIndex, control); }
 inline bool IS_DISABLED_CONTROL_JUST_PRESSED(int padIndex, int control) { return Natives::Invoker::Invoke<bool>(0x91AEF906BCA88877ULL, padIndex, control); }
 inline bool IS_CONTROL_PRESSED(int padIndex, int control) { return Natives::Invoker::Invoke<bool>(0xF3A21BCD95725A4AULL, padIndex, control); }
+inline bool IS_CONTROL_JUST_PRESSED(int padIndex, int control) { return Natives::Invoker::Invoke<bool>(0x580417101DDB492FULL, padIndex, control); }
 inline void DISABLE_CONTROL_ACTION(int padIndex, int control, bool disable) { Natives::Invoker::Invoke<void>(0xFE99B66D079CF6BCULL, padIndex, control, disable); }
+inline void SET_INPUT_EXCLUSIVE(int padIndex, int control) { Natives::Invoker::Invoke<void>(0xEDE476E5EE29EDB1ULL, padIndex, control); }
 } // namespace PAD
 
+namespace AUDIO {
+inline void PLAY_SOUND_FRONTEND(int soundId, const char* audioName, const char* audioRef, bool p3) {
+    Natives::Invoker::Invoke<void>(0x67C540AA08E4A6F5ULL, soundId, audioName, audioRef, p3);
+}
+} // namespace AUDIO
+
 namespace MISC {
+inline int GET_FRAME_COUNT() { return Natives::Invoker::Invoke<int>(0xFC8202EFC642E6F2ULL); }
 inline void SET_SUPER_JUMP_THIS_FRAME(Natives::Player p) { Natives::Invoker::Invoke<void>(0x57FFF03E423A4C0BULL, p); }
 inline void SET_EXPLOSIVE_MELEE_THIS_FRAME(Natives::Player p) { Natives::Invoker::Invoke<void>(0xFF1BED81BFDC0FE0ULL, p); }
 inline void SET_EXPLOSIVE_AMMO_THIS_FRAME(Natives::Player p) { Natives::Invoker::Invoke<void>(0xA66C71C98D5F2CFBULL, p); }

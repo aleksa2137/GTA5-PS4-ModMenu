@@ -9,6 +9,7 @@
 #include "menu/features.hpp"
 #include "menu/menu_ui.hpp"
 #include "natives/invoker.hpp"
+#include "natives/natives.hpp"
 #include "ps4/notify.hpp"
 #include "ps4/scanner.hpp"
 
@@ -17,8 +18,6 @@ __attribute__((visibility("default"))) const char* g_pluginName    = Config::kPl
 __attribute__((visibility("default"))) const char* g_pluginDesc    = "Offline Story Mode GTA V Mod Menu for GoldHEN";
 __attribute__((visibility("default"))) const char* g_pluginAuth    = Config::kPluginAuthor;
 __attribute__((visibility("default"))) uint32_t    g_pluginVersion = Config::kPluginVerHex;
-
-uint64_t sceKernelGetProcessTime(void);
 }
 
 namespace {
@@ -26,6 +25,7 @@ namespace {
 volatile bool          g_running          = false;
 volatile bool          g_unhook_requested = false;
 Natives::NativeHandler g_orig_tick_native = nullptr;
+Detour                 g_tick_detour{};
 OrbisPthread           g_init_thread      = 0;
 
 bool IsTargetGtaTitle(const char* title_id) {
@@ -56,16 +56,16 @@ void GameTickHook(Natives::scrNativeCallContext* ctx) {
     }
 
     if (__atomic_load_n(&g_unhook_requested, __ATOMIC_ACQUIRE)) {
-        Natives::Invoker::RestoreNative(Config::kActiveProfile.tick_hook_native_hash, g_orig_tick_native);
+        Detour_RestoreFunction(&g_tick_detour);
         g_orig_tick_native = nullptr;
         PS4::Notify("%s disabled.", Config::kPluginName);
         return;
     }
 
-    static uint32_t s_last_tick = 0;
-    const uint32_t now_tick = static_cast<uint32_t>(sceKernelGetProcessTime() / 16000ULL);
-    if (now_tick != s_last_tick) {
-        s_last_tick = now_tick;
+    static int s_last_frame = -1;
+    const int cur_frame = MISC::GET_FRAME_COUNT();
+    if (cur_frame != s_last_frame) {
+        s_last_frame = cur_frame;
         Features::Tick();
         MenuUI::Tick();
     }
@@ -92,15 +92,35 @@ void* InitWorker(void*) {
         return nullptr;
     }
 
-    if (!Natives::Invoker::HookNative(Config::kActiveProfile.tick_hook_native_hash,
-                                      &GameTickHook, &g_orig_tick_native)) {
+    // Wait for GTA V to finish populating NativeRegistrationTable at startup.
+    Natives::NativeHandler tick_handler = nullptr;
+    for (int attempt = 0; attempt < 40 && __atomic_load_n(&g_running, __ATOMIC_ACQUIRE); ++attempt) {
+        tick_handler = Natives::Invoker::GetHandler(
+            Natives::Invoker::TranslateHash(Config::kActiveProfile.tick_hook_native_hash));
+        if (tick_handler) break;
+        PS4::SleepMs(500);
+    }
+
+    if (!tick_handler) {
         PS4::Notify("%s: Tick native hash not found in NativeTable (%s).",
                     Config::kPluginName, Config::kActiveProfile.label);
         return nullptr;
     }
 
-    PS4::Notify("%s v%s loaded (%s)!\nPress L1 + Right to open.",
-                Config::kPluginName, Config::kPluginVersion, mod.title_id);
+    Detour_Construct(&g_tick_detour, DetourMode_x64);
+    g_orig_tick_native = reinterpret_cast<Natives::NativeHandler>(
+        Detour_DetourFunction(&g_tick_detour,
+                              reinterpret_cast<uint64_t>(tick_handler),
+                              reinterpret_cast<void*>(&GameTickHook)));
+
+    if (!g_orig_tick_native) {
+        PS4::Notify("%s: Failed to detour game tick (%s).",
+                    Config::kPluginName, Config::kActiveProfile.label);
+        return nullptr;
+    }
+
+    PS4::Notify("%s v%s loaded (%s v%s)!\nPress L1 + Right to open.",
+                Config::kPluginName, Config::kPluginVersion, mod.title_id, Config::kActiveProfile.label);
     return nullptr;
 }
 
@@ -130,7 +150,7 @@ extern "C" int module_stop(size_t argc, const void* args) {
 
     __atomic_store_n(&g_running, false, __ATOMIC_RELEASE);
     if (g_orig_tick_native) {
-        Natives::Invoker::RestoreNative(Config::kActiveProfile.tick_hook_native_hash, g_orig_tick_native);
+        Detour_RestoreFunction(&g_tick_detour);
         g_orig_tick_native = nullptr;
     }
     return 0;

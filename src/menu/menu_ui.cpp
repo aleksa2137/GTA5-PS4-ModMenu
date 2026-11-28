@@ -11,15 +11,15 @@ namespace MenuUI {
 namespace {
 
 // GTA V Pad Control IDs (PS4 DualShock 4)
-constexpr int kCtrlFrontendUp     = 172;
-constexpr int kCtrlFrontendDown   = 173;
-constexpr int kCtrlFrontendLeft   = 174;
-constexpr int kCtrlFrontendRight  = 175;
-constexpr int kCtrlFrontendAccept = 176; // Cross
-constexpr int kCtrlFrontendCancel = 177; // Circle
-constexpr int kCtrlWeaponWheel    = 37;  // L1
-constexpr int kCtrlCover          = 44;  // R1
-constexpr int kCtrlJump           = 22;  // Square
+constexpr int kCtrlFrontendDown   = 187;
+constexpr int kCtrlFrontendUp     = 188;
+constexpr int kCtrlFrontendLeft   = 189;
+constexpr int kCtrlFrontendRight  = 190;
+constexpr int kCtrlFrontendAccept = 201; // Cross
+constexpr int kCtrlFrontendCancel = 202; // Circle
+constexpr int kCtrlFrontendSquare = 203; // Square
+constexpr int kCtrlFrontendLB     = 205; // L1
+constexpr int kCtrlFrontendRB     = 206; // R1
 
 constexpr float kMenuX      = 0.82f;
 constexpr float kMenuWidth  = 0.24f;
@@ -51,19 +51,37 @@ void DrawRect(float x, float y, float w, float h, Color c) {
     GRAPHICS::DRAW_RECT(x, y, w, h, c.r, c.g, c.b, c.a);
 }
 
+void PlayUiSound(const char* name) {
+    AUDIO::PLAY_SOUND_FRONTEND(-1, name, "HUD_FRONTEND_DEFAULT_SOUNDSET", true);
+}
+
 bool CheckToggleComboPressed() {
     if (g_state.keybind_index == 1) {
-        return PAD::IS_DISABLED_CONTROL_PRESSED(0, kCtrlCover) &&
-               PAD::IS_DISABLED_CONTROL_JUST_PRESSED(0, kCtrlJump);
+        return PAD::IS_DISABLED_CONTROL_PRESSED(0, kCtrlFrontendRight) &&
+               PAD::IS_DISABLED_CONTROL_JUST_PRESSED(0, kCtrlFrontendSquare);
     }
-    return PAD::IS_DISABLED_CONTROL_PRESSED(0, kCtrlWeaponWheel) &&
+    if (g_state.keybind_index == 2) {
+        return PAD::IS_DISABLED_CONTROL_PRESSED(0, kCtrlFrontendRB) &&
+               PAD::IS_DISABLED_CONTROL_JUST_PRESSED(0, kCtrlFrontendSquare);
+    }
+    return PAD::IS_DISABLED_CONTROL_PRESSED(0, kCtrlFrontendLB) &&
            PAD::IS_DISABLED_CONTROL_JUST_PRESSED(0, kCtrlFrontendRight);
 }
 
 void DisableConflictingControls() {
+    const int exclusive[] = {
+        kCtrlFrontendDown, kCtrlFrontendUp, kCtrlFrontendLeft, kCtrlFrontendRight,
+        kCtrlFrontendAccept, kCtrlFrontendCancel, kCtrlFrontendSquare
+    };
+    for (int ctrl : exclusive) {
+        PAD::DISABLE_CONTROL_ACTION(0, ctrl, true);
+        PAD::SET_INPUT_EXCLUSIVE(0, ctrl);
+    }
+
     const int blocked[] = {
-        kCtrlFrontendUp, kCtrlFrontendDown, kCtrlFrontendLeft, kCtrlFrontendRight,
-        kCtrlFrontendAccept, kCtrlFrontendCancel, 27 /* Phone */, 85 /* Radio */
+        19 /* Character Wheel */, 21 /* Sprint */, 22 /* Jump */, 27 /* Phone */,
+        37 /* Weapon Wheel */, 48 /* HUD Special */, 85 /* Radio Wheel */,
+        172, 173, 174, 175, 176, 177 /* Cellphone D-Pad/Buttons */
     };
     for (int ctrl : blocked) {
         PAD::DISABLE_CONTROL_ACTION(0, ctrl, true);
@@ -72,14 +90,19 @@ void DisableConflictingControls() {
 
 void HandleNavigationInput() {
     ++g_state.frame_counter;
+    g_state.just_pressed_select = false;
+    g_state.just_pressed_left   = false;
+    g_state.just_pressed_right  = false;
 
     if (CheckToggleComboPressed()) {
         if (g_state.current_menu == SubmenuId::Closed) {
             g_state.history_depth = 0;
             g_state.option_index  = 0;
             g_state.current_menu  = SubmenuId::Main;
+            PlayUiSound("YES");
         } else {
             g_state.current_menu  = SubmenuId::Closed;
+            PlayUiSound("BACK");
         }
         g_state.last_nav_tick = g_state.frame_counter;
         return;
@@ -99,11 +122,13 @@ void HandleNavigationInput() {
     if (pressed_or_held(kCtrlFrontendUp)) {
         if (g_state.option_count > 0) {
             g_state.option_index = (g_state.option_index - 1 + g_state.option_count) % g_state.option_count;
+            PlayUiSound("NAV_UP_DOWN");
         }
         g_state.last_nav_tick = g_state.frame_counter;
     } else if (pressed_or_held(kCtrlFrontendDown)) {
         if (g_state.option_count > 0) {
             g_state.option_index = (g_state.option_index + 1) % g_state.option_count;
+            PlayUiSound("NAV_UP_DOWN");
         }
         g_state.last_nav_tick = g_state.frame_counter;
     }
@@ -114,9 +139,14 @@ void HandleNavigationInput() {
 
     if (g_state.just_pressed_left || g_state.just_pressed_right) {
         g_state.last_nav_tick = g_state.frame_counter;
+        PlayUiSound("NAV_UP_DOWN");
+    }
+    if (g_state.just_pressed_select) {
+        PlayUiSound("SELECT");
     }
 
     if (PAD::IS_DISABLED_CONTROL_JUST_PRESSED(0, kCtrlFrontendCancel)) {
+        PlayUiSound("BACK");
         GoBack();
     }
 }
@@ -177,15 +207,11 @@ void DrawText(const char* text, float x, float y, float scale, Color color, int 
     HUD::SET_TEXT_COLOUR(color.r, color.g, color.b, color.a);
     HUD::SET_TEXT_CENTRE(center);
     HUD::SET_TEXT_RIGHT_JUSTIFY(right_align);
-    if (right_align) {
-        HUD::SET_TEXT_WRAP(0.0f, x);
-    } else {
-        HUD::SET_TEXT_WRAP(0.0f, 1.0f);
-    }
+    HUD::SET_TEXT_WRAP(0.0f, right_align ? x : 1.0f);
     HUD::SET_TEXT_DROP_SHADOW();
     HUD::BEGIN_TEXT_COMMAND_DISPLAY_TEXT("STRING");
     HUD::ADD_TEXT_COMPONENT_SUBSTRING_PLAYER_NAME(text);
-    HUD::END_TEXT_COMMAND_DISPLAY_TEXT(right_align ? 0.0f : x, y);
+    HUD::END_TEXT_COMMAND_DISPLAY_TEXT(x, y);
 }
 
 void Toast(const char* msg) {
@@ -225,12 +251,10 @@ void EndFrame(const char* active_desc) {
 
     const Theme& t = ActiveTheme();
 
-    // Header
     DrawRect(kMenuX, kHeaderY, kMenuWidth, kHeaderH, t.accent);
     DrawText(g_current_title ? g_current_title : "GOLDHEN MENU",
              kMenuX, kHeaderY - 0.022f, 0.70f, t.header_text, 1, true, false);
 
-    // Subtitle + counter bar
     const float sub_y = kHeaderY + (kHeaderH * 0.5f) + (kSubBarH * 0.5f);
     DrawRect(kMenuX, sub_y, kMenuWidth, kSubBarH, {10, 10, 12, 235});
     DrawText(g_current_subtitle ? g_current_subtitle : "",
@@ -241,7 +265,6 @@ void EndFrame(const char* active_desc) {
     std::snprintf(counter, sizeof(counter), "%d / %d", shown_idx, g_state.option_count);
     DrawText(counter, kMenuX + (kMenuWidth * 0.47f), sub_y - 0.012f, 0.30f, t.text, 0, false, true);
 
-    // Footer description bar
     const int visible_rows = (g_state.option_count < g_state.max_visible) ? g_state.option_count : g_state.max_visible;
     const float footer_y = kHeaderY + (kHeaderH * 0.5f) + kSubBarH + (static_cast<float>(visible_rows) * kRowH) + (kSubBarH * 0.5f);
     const char* desc_text = active_desc ? active_desc : (g_active_desc ? g_active_desc : "D-Pad: Navigate | X: Select | O: Back");

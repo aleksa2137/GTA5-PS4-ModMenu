@@ -21,6 +21,15 @@ struct PaddedVector3 {
     Vector3 ToVec3() const { return { x, y, z }; }
 };
 
+// Packed 16-byte Vector4 layout written by out-parameter natives such as
+// GET_PED_LAST_WEAPON_IMPACT_COORD.
+struct Vector3Out {
+    float x;
+    float y;
+    float z;
+    float _pad;
+};
+
 using Void   = void;
 using Any    = uint32_t;
 using Hash   = uint32_t;

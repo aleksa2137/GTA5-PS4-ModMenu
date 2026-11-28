@@ -14,6 +14,8 @@ namespace {
 
 Settings g_settings{};
 Natives::Vehicle g_last_spawned_veh = 0;
+Natives::Hash    g_pending_veh_model = 0;
+int              g_pending_veh_ticks = 0;
 int g_frozen_hour = 12;
 int g_rainbow_tick = 0;
 
@@ -150,25 +152,35 @@ void MaxUpgradeVehicle(Natives::Vehicle veh) {
     VEHICLE::SET_VEHICLE_TYRES_CAN_BURST(veh, false);
 }
 
-void SpawnVehicleByModel(const char* model_name) {
+void QueueVehicleSpawn(const char* model_name) {
     const Natives::Hash model = Natives::Joaat(model_name);
-    if (!STREAMING::IS_MODEL_IN_CDIMAGE(model) || !STREAMING::IS_MODEL_VALID(model)) {
+    if (!STREAMING::IS_MODEL_IN_CDIMAGE(model) || !STREAMING::IS_MODEL_A_VEHICLE(model)) {
         MenuUI::Toast("~r~Invalid vehicle model.");
         return;
     }
-
     STREAMING::REQUEST_MODEL(model);
-    for (int i = 0; i < 60 && !STREAMING::HAS_MODEL_LOADED(model); ++i) {
-        // Bounded wait across ticks not needed if cached; break safely if not loaded yet.
-    }
-    if (!STREAMING::HAS_MODEL_LOADED(model)) {
-        MenuUI::Toast("~y~Model streaming... press X again in a moment.");
+    g_pending_veh_model = model;
+    g_pending_veh_ticks = 0;
+}
+
+void ProcessPendingVehicleSpawn() {
+    if (!g_pending_veh_model) return;
+
+    if (!STREAMING::HAS_MODEL_LOADED(g_pending_veh_model)) {
+        STREAMING::REQUEST_MODEL(g_pending_veh_model);
+        if (++g_pending_veh_ticks > 180) {
+            g_pending_veh_model = 0;
+            MenuUI::Toast("~r~Vehicle model timed out.");
+        }
         return;
     }
 
+    const Natives::Hash model = g_pending_veh_model;
+    g_pending_veh_model = 0;
+
     if (g_settings.delete_prev_veh && ENTITY::DOES_ENTITY_EXIST(g_last_spawned_veh)) {
         ENTITY::SET_ENTITY_AS_MISSION_ENTITY(g_last_spawned_veh, true, true);
-        ENTITY::DELETE_ENTITY(&g_last_spawned_veh);
+        VEHICLE::DELETE_VEHICLE(&g_last_spawned_veh);
         g_last_spawned_veh = 0;
     }
 
@@ -232,36 +244,38 @@ void AddStoryModeCash(int amount) {
 }
 
 void ApplyPerFramePlayerMods(Natives::Player player, Natives::Ped ped) {
-    PLAYER::SET_PLAYER_INVINCIBLE(player, g_settings.god_mode);
-    ENTITY::SET_ENTITY_INVINCIBLE(ped, g_settings.god_mode);
+    if (g_settings.god_mode) {
+        PLAYER::SET_PLAYER_INVINCIBLE(player, true);
+        ENTITY::SET_ENTITY_INVINCIBLE(ped, true);
+    }
 
     if (g_settings.never_wanted) {
         PLAYER::CLEAR_PLAYER_WANTED_LEVEL(player);
         PLAYER::SET_MAX_WANTED_LEVEL(0);
-    } else {
-        PLAYER::SET_MAX_WANTED_LEVEL(5);
     }
 
     if (g_settings.super_jump)      MISC::SET_SUPER_JUMP_THIS_FRAME(player);
     if (g_settings.explosive_melee) MISC::SET_EXPLOSIVE_MELEE_THIS_FRAME(player);
     if (g_settings.inf_stamina)     PLAYER::RESET_PLAYER_STAMINA(player);
 
-    PLAYER::SET_RUN_SPRINT_MULTIPLIER_FOR_PLAYER(player, g_settings.fast_run ? 1.49f : 1.0f);
-    PLAYER::SET_SWIM_MULTIPLIER_FOR_PLAYER(player, g_settings.fast_swim ? 1.49f : 1.0f);
-    ENTITY::SET_ENTITY_VISIBLE(ped, !g_settings.invisible, false);
-    PED::SET_PED_CAN_RAGDOLL(ped, !g_settings.no_ragdoll);
+    if (g_settings.fast_run)   PLAYER::SET_RUN_SPRINT_MULTIPLIER_FOR_PLAYER(player, 1.49f);
+    if (g_settings.fast_swim)  PLAYER::SET_SWIM_MULTIPLIER_FOR_PLAYER(player, 1.49f);
+    if (g_settings.invisible)  ENTITY::SET_ENTITY_VISIBLE(ped, false, false);
+    if (g_settings.no_ragdoll) PED::SET_PED_CAN_RAGDOLL(ped, false);
 }
 
 void ApplyPerFrameWeaponMods(Natives::Player player, Natives::Ped ped) {
     const Natives::Hash cur_wep = WEAPON::GET_SELECTED_PED_WEAPON(ped);
-    WEAPON::SET_PED_INFINITE_AMMO(ped, g_settings.inf_ammo, cur_wep);
-    WEAPON::SET_PED_INFINITE_AMMO_CLIP(ped, g_settings.no_reload);
+    if (g_settings.inf_ammo)  WEAPON::SET_PED_INFINITE_AMMO(ped, true, cur_wep);
+    if (g_settings.no_reload) WEAPON::SET_PED_INFINITE_AMMO_CLIP(ped, true);
 
     if (g_settings.explosive_ammo) MISC::SET_EXPLOSIVE_AMMO_THIS_FRAME(player);
     if (g_settings.fire_ammo)      MISC::SET_FIRE_AMMO_THIS_FRAME(player);
 
-    PLAYER::SET_PLAYER_WEAPON_DAMAGE_MODIFIER(player, g_settings.one_hit_kill ? 999.0f : 1.0f);
-    PLAYER::SET_PLAYER_MELEE_WEAPON_DAMAGE_MODIFIER(player, g_settings.one_hit_kill ? 999.0f : 1.0f);
+    if (g_settings.one_hit_kill) {
+        PLAYER::SET_PLAYER_WEAPON_DAMAGE_MODIFIER(player, 999.0f);
+        PLAYER::SET_PLAYER_MELEE_WEAPON_DAMAGE_MODIFIER(player, 999.0f);
+    }
 
     if (g_settings.rapid_fire && PAD::IS_CONTROL_PRESSED(0, 24 /* RT/R2 */)) {
         Natives::Vector3 start = PED::GET_PED_BONE_COORDS(ped, 0xDEAD /* SKEL_R_Hand */, 0.0f, 0.0f, 0.0f);
@@ -271,7 +285,7 @@ void ApplyPerFrameWeaponMods(Natives::Player player, Natives::Ped ped) {
 
     if (PED::IS_PED_SHOOTING(ped)) {
         if (g_settings.teleport_gun) {
-            Natives::PaddedVector3 impact{};
+            Natives::Vector3Out impact{};
             if (PED::GET_PED_LAST_WEAPON_IMPACT_COORD(ped, &impact)) {
                 TeleportEntity(ped, impact.x, impact.y, impact.z + 1.0f);
             }
@@ -339,20 +353,35 @@ void RenderSelfMenu() {
     const Natives::Player player = PLAYER::PLAYER_ID();
     const Natives::Ped ped       = PLAYER::PLAYER_PED_ID();
 
-    MenuUI::Toggle("God Mode", g_settings.god_mode, "Invulnerable to bullets, falls, and explosions.");
-    MenuUI::Toggle("Never Wanted", g_settings.never_wanted, "Clear and lock wanted level at zero.");
+    if (MenuUI::Toggle("God Mode", g_settings.god_mode, "Invulnerable to bullets, falls, and explosions.")) {
+        if (!g_settings.god_mode) {
+            PLAYER::SET_PLAYER_INVINCIBLE(player, false);
+            ENTITY::SET_ENTITY_INVINCIBLE(ped, false);
+        }
+    }
+    if (MenuUI::Toggle("Never Wanted", g_settings.never_wanted, "Clear and lock wanted level at zero.")) {
+        if (!g_settings.never_wanted) PLAYER::SET_MAX_WANTED_LEVEL(5);
+    }
     if (MenuUI::Option("Clear Wanted Level")) { PLAYER::CLEAR_PLAYER_WANTED_LEVEL(player); }
     if (MenuUI::Option("Set 5-Star Wanted")) {
         PLAYER::SET_PLAYER_WANTED_LEVEL(player, 5, false);
         PLAYER::SET_PLAYER_WANTED_LEVEL_NOW(player, false);
     }
     MenuUI::Toggle("Super Jump", g_settings.super_jump);
-    MenuUI::Toggle("Fast Run", g_settings.fast_run);
-    MenuUI::Toggle("Fast Swim", g_settings.fast_swim);
+    if (MenuUI::Toggle("Fast Run", g_settings.fast_run)) {
+        if (!g_settings.fast_run) PLAYER::SET_RUN_SPRINT_MULTIPLIER_FOR_PLAYER(player, 1.0f);
+    }
+    if (MenuUI::Toggle("Fast Swim", g_settings.fast_swim)) {
+        if (!g_settings.fast_swim) PLAYER::SET_SWIM_MULTIPLIER_FOR_PLAYER(player, 1.0f);
+    }
     MenuUI::Toggle("Infinite Stamina", g_settings.inf_stamina);
     MenuUI::Toggle("Explosive Melee", g_settings.explosive_melee);
-    MenuUI::Toggle("Invisibility", g_settings.invisible);
-    MenuUI::Toggle("Disable Ragdoll", g_settings.no_ragdoll);
+    if (MenuUI::Toggle("Invisibility", g_settings.invisible)) {
+        if (!g_settings.invisible) ENTITY::SET_ENTITY_VISIBLE(ped, true, false);
+    }
+    if (MenuUI::Toggle("Disable Ragdoll", g_settings.no_ragdoll)) {
+        if (!g_settings.no_ragdoll) PED::SET_PED_CAN_RAGDOLL(ped, true);
+    }
     if (MenuUI::Option("Heal & Max Armor")) {
         ENTITY::SET_ENTITY_HEALTH(ped, ENTITY::GET_ENTITY_MAX_HEALTH(ped));
         PED::SET_PED_ARMOUR(ped, 100);
@@ -375,11 +404,21 @@ void RenderWeaponsMenu() {
     if (MenuUI::Option("Give All Weapons", "Grants all Story Mode weapons with full ammo.")) {
         GiveAllWeapons(ped);
     }
-    MenuUI::Toggle("Infinite Ammo", g_settings.inf_ammo);
-    MenuUI::Toggle("No Reload", g_settings.no_reload);
+    if (MenuUI::Toggle("Infinite Ammo", g_settings.inf_ammo)) {
+        if (!g_settings.inf_ammo) WEAPON::SET_PED_INFINITE_AMMO(ped, false, WEAPON::GET_SELECTED_PED_WEAPON(ped));
+    }
+    if (MenuUI::Toggle("No Reload", g_settings.no_reload)) {
+        if (!g_settings.no_reload) WEAPON::SET_PED_INFINITE_AMMO_CLIP(ped, false);
+    }
     MenuUI::Toggle("Explosive Ammo", g_settings.explosive_ammo);
     MenuUI::Toggle("Fire Ammo", g_settings.fire_ammo);
-    MenuUI::Toggle("One-Hit Kill", g_settings.one_hit_kill);
+    if (MenuUI::Toggle("One-Hit Kill", g_settings.one_hit_kill)) {
+        if (!g_settings.one_hit_kill) {
+            const Natives::Player p = PLAYER::PLAYER_ID();
+            PLAYER::SET_PLAYER_WEAPON_DAMAGE_MODIFIER(p, 1.0f);
+            PLAYER::SET_PLAYER_MELEE_WEAPON_DAMAGE_MODIFIER(p, 1.0f);
+        }
+    }
     MenuUI::Toggle("Rapid Fire", g_settings.rapid_fire, "Hold R2 to fire continuously.");
     MenuUI::Toggle("Teleport Gun", g_settings.teleport_gun, "Shoot anywhere to teleport to impact.");
     MenuUI::Toggle("Delete Gun", g_settings.delete_gun, "Shoot an entity to delete it.");
@@ -438,7 +477,7 @@ void RenderVehicleSpawnList() {
     for (int i = 0; i < kVehicleCategories[cat].count; ++i) {
         const auto& entry = kVehicleCategories[cat].items[i];
         if (MenuUI::Option(entry.display, "Press X to spawn.")) {
-            SpawnVehicleByModel(entry.model);
+            QueueVehicleSpawn(entry.model);
         }
     }
     MenuUI::EndFrame(nullptr);
@@ -512,8 +551,8 @@ void RenderSettingsMenu() {
     static constexpr const char* kThemeNames[] = { "GoldHEN Gold", "Neon Cyan", "Crimson Red", "Emerald Green" };
     MenuUI::ListOption("Menu Theme", kThemeNames, 4, st.theme_index);
 
-    static constexpr const char* kKeybinds[] = { "L1 + Right", "R1 + Square" };
-    MenuUI::ListOption("Open Keybind", kKeybinds, 2, st.keybind_index);
+    static constexpr const char* kKeybinds[] = { "L1 + Right", "Right + Square", "R1 + Square" };
+    MenuUI::ListOption("Open Keybind", kKeybinds, 3, st.keybind_index);
 
     if (MenuUI::Option("Reset All Mods")) {
         ResetAll();
@@ -536,6 +575,7 @@ void Tick() {
     const Natives::Ped ped       = PLAYER::PLAYER_PED_ID();
     if (!ENTITY::DOES_ENTITY_EXIST(ped)) return;
 
+    ProcessPendingVehicleSpawn();
     ApplyPerFramePlayerMods(player, ped);
     ApplyPerFrameWeaponMods(player, ped);
     ApplyPerFrameVehicleMods(ped);
@@ -574,10 +614,24 @@ void ResetAll() {
     const Natives::Ped ped       = PLAYER::PLAYER_PED_ID();
 
     g_settings = Settings{};
+    g_pending_veh_model = 0;
     if (ENTITY::DOES_ENTITY_EXIST(ped)) {
-        ApplyPerFramePlayerMods(player, ped);
-        ApplyPerFrameWeaponMods(player, ped);
-        ApplyPerFrameVehicleMods(ped);
+        PLAYER::SET_PLAYER_INVINCIBLE(player, false);
+        ENTITY::SET_ENTITY_INVINCIBLE(ped, false);
+        PLAYER::SET_MAX_WANTED_LEVEL(5);
+        PLAYER::SET_RUN_SPRINT_MULTIPLIER_FOR_PLAYER(player, 1.0f);
+        PLAYER::SET_SWIM_MULTIPLIER_FOR_PLAYER(player, 1.0f);
+        ENTITY::SET_ENTITY_VISIBLE(ped, true, false);
+        PED::SET_PED_CAN_RAGDOLL(ped, true);
+        WEAPON::SET_PED_INFINITE_AMMO(ped, false, WEAPON::GET_SELECTED_PED_WEAPON(ped));
+        WEAPON::SET_PED_INFINITE_AMMO_CLIP(ped, false);
+        PLAYER::SET_PLAYER_WEAPON_DAMAGE_MODIFIER(player, 1.0f);
+        PLAYER::SET_PLAYER_MELEE_WEAPON_DAMAGE_MODIFIER(player, 1.0f);
+        if (PED::IS_PED_IN_ANY_VEHICLE(ped, false)) {
+            const Natives::Vehicle v = PED::GET_VEHICLE_PED_IS_IN(ped, false);
+            ENTITY::SET_ENTITY_INVINCIBLE(v, false);
+            VEHICLE::SET_VEHICLE_GRAVITY(v, true);
+        }
     }
     CLOCK::PAUSE_CLOCK(false);
     GRAPHICS::SET_ARTIFICIAL_LIGHTS_STATE(false);
